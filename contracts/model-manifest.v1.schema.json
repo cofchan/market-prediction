@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:stockpredictor:model-manifest.v1",
+  "type": "object",
+  "required": [
+    "contractVersion",
+    "modelId",
+    "modelVersion",
+    "instrument",
+    "horizon",
+    "target",
+    "trainingCutoff",
+    "datasetId",
+    "createdAt",
+    "featureSchema",
+    "missingValuePolicy",
+    "preprocessingVersion",
+    "calibrationVersion",
+    "artifactSha256",
+    "goldenSha256",
+    "validationMetrics",
+    "libraryVersions",
+    "artifactFormat",
+    "native",
+    "output"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "modelId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "modelVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instrument": {
+      "enum": [
+        "^GSPC",
+        "^NDX"
+      ]
+    },
+    "horizon": {
+      "enum": [
+        21,
+        63,
+        126,
+        252
+      ]
+    },
+    "target": {
+      "const": "close[t+h]/close[t]-1>0"
+    },
+    "trainingCutoff": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "datasetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "featureSchema": {
+      "$ref": "urn:stockpredictor:feature-schema.v1"
+    },
+    "missingValuePolicy": {
+      "enum": [
+        "reject",
+        "native-nan"
+      ]
+    },
+    "preprocessingVersion": {
+      "enum": [
+        "identity-v1",
+        "graph-v1"
+      ]
+    },
+    "calibrationVersion": {
+      "enum": [
+        "identity-v1",
+        "graph-v1"
+      ]
+    },
+    "artifactSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "goldenSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "validationMetrics": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "libraryVersions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "artifactFormat": {
+      "enum": [
+        "ONNX",
+        "XGBOOST_JSON",
+        "XGBOOST_UBJSON"
+      ]
+    },
+    "native": {
+      "type": "object"
+    },
+    "output": {
+      "type": "object",
+      "required": [
+        "semantics",
+        "classOrder",
+        "rawWidth",
+        "positiveIndex"
+      ],
+      "properties": {
+        "semantics": {
+          "const": "probability-positive-return"
+        },
+        "classOrder": {
+          "const": [
+            0,
+            1
+          ]
+        },
+        "rawWidth": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "positiveIndex": {
+          "enum": [
+            0,
+            1
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "artifactFormat": {
+        "const": "ONNX"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "native": {
+        "type": "object",
+        "required": [
+          "opset",
+          "inputName",
+          "outputName",
+          "dtype",
+          "inputRank",
+          "outputRank"
+        ],
+        "properties": {
+          "opset": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "inputName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "outputName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dtype": {
+            "const": "float32"
+          },
+          "inputRank": {
+            "const": 2
+          },
+          "outputRank": {
+            "const": 2
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "properties": {
+          "rawWidth": {
+            "const": 2
+          },
+          "positiveIndex": {
+            "const": 1
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "native": {
+        "type": "object",
+        "required": [
+          "objective",
+          "dtype"
+        ],
+        "properties": {
+          "objective": {
+            "const": "binary:logistic"
+          },
+          "dtype": {
+            "const": "float32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "preprocessingVersion": {
+        "const": "identity-v1"
+      },
+      "calibrationVersion": {
+        "const": "identity-v1"
+      },
+      "output": {
+        "properties": {
+          "rawWidth": {
+            "const": 1
+          },
+          "positiveIndex": {
+            "const": 0
+          }
+        }
+      }
+    }
+  }
+}

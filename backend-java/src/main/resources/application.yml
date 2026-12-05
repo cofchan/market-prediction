@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: market-prediction
+  datasource:
+    url: ${MARKET_DB_URL:jdbc:postgresql://localhost:5432/market}
+    username: ${MARKET_DB_USER:market}
+    password: ${MARKET_DB_PASSWORD}
+    hikari:
+      connection-timeout: 3000
+      maximum-pool-size: 8
+  mvc:
+    problemdetails:
+      enabled: true
+server:
+  address: ${MARKET_BIND_ADDRESS:127.0.0.1}
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+          additional-path: "server:/health"
+        readiness:
+          include: readinessState,db
+          additional-path: "server:/ready"
+logging:
+  structured:
+    format:
+      console: logstash
+springdoc:
+  api-docs:
+    version: OPENAPI_3_1
+market:
+  fred:
+    enabled: ${MARKET_FRED_ENABLED:false}
+    cron: ${MARKET_FRED_CRON:0 30 21 * * *}

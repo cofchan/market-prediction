@@ -1,0 +1,4 @@
+symbol,source,observed_at,available_at,revision,close
+^GSPC,synthetic-test,2000-01-04T21:00:00Z,2000-01-04T21:05:00Z,first,100.5
+^GSPC,synthetic-test,2000-01-04T21:00:00Z,2000-01-06T21:05:00Z,correction,101.5
+^GSPC,synthetic-test,2000-01-05T21:00:00Z,2000-01-05T21:05:00Z,first,110

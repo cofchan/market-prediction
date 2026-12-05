@@ -1,0 +1,40 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #172941;
+  background: #f4f6fa;
+  line-height: 1.5;
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: inherit; }
+.shell { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+.site-header { background: #142640; color: #f7faff; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; min-height: 72px; padding-block: 12px; }
+.brand { display: inline-flex; gap: 10px; align-items: center; text-decoration: none; font-weight: 750; }
+.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #f6d798; color: #142640; font-size: 20px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; }
+nav a { font-size: .9rem; padding: 7px 10px; border-radius: 6px; text-decoration: none; }
+nav a:hover, nav .router-link-exact-active { background: #304868; }
+main { min-height: 70vh; }
+.heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 20px; padding-block: 48px 24px; }
+h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.1; letter-spacing: -.045em; }
+h2 { margin: 0; font-size: 1.25rem; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; }
+label { display: grid; gap: 5px; font-size: .85rem; font-weight: 650; }
+select, button { min-height: 42px; padding: 0 12px; color: inherit; background: white; border: 1px solid #aab7c7; border-radius: 7px; font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #236bb5; outline-offset: 3px; }
+.site-header :focus-visible { outline-color: #f6d798; }
+.panel, .notice { background: white; border: 1px solid #d9e0ea; border-radius: 12px; }
+.panel-heading, .panel-meta, .notice { padding: 18px 24px; }
+.panel-heading { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #e3e8ef; }
+.symbol { font-family: monospace; color: #4a607b; }
+.panel-body { display: grid; place-content: center; min-height: 270px; text-align: center; padding: 24px; color: #425874; }
+.panel-body p { margin: 4px 0; }
+.unavailable { font-size: 1.1rem; font-weight: 750; color: #172941; }
+.panel-meta { border-top: 1px solid #e3e8ef; font-size: .85rem; color: #425874; }
+.panel-meta strong { margin-left: 6px; }
+footer { padding-block: 24px; color: #425874; font-size: .88rem; }
+.skip { position: absolute; top: 8px; left: 8px; background: white; padding: 8px; transform: translateY(-200%); }
+.skip:focus { transform: none; }

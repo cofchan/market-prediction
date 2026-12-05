@@ -1,1 +1,112 @@
-# market-prediction
+# US Market Research
+
+A local research application for the S&P 500 and Nasdaq 100. Phase 1 serves a PostgreSQL-backed index catalog and dashboard availability states. Forecasts, historical prices and model performance will appear only after the relevant data and validation phases.
+
+Phase 1 passed local functional and security checks. Hosted CI verification remains pending. [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+
+## Java version
+
+`AGENTS.md` sets Java 25 LTS as the project default. The Phase 1 delivery request explicitly selected Java 21, so the Maven build, Compose backend image and CI use Java 21 for this phase. [Runtime and topology decision](docs/adr/0001-runtime-and-topology.md)
+
+The backend uses Spring Boot 4.1.3. The approved Spring Boot upgrade supplies the Spring Framework fixes for the two findings in the original backend image. [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+
+## Start locally
+
+Install Docker with Compose v2 or Docker Desktop with Linux containers. From the repository root, copy `.env.example` to `.env` (`cp .env.example .env` in Bash or `Copy-Item .env.example .env` in PowerShell) and set `MARKET_DB_PASSWORD` to a local-only password. Then run:
+
+```text
+docker compose up --build --wait --wait-timeout 180
+```
+
+Open the dashboard at http://127.0.0.1:8081. The backend publishes liveness at http://127.0.0.1:8080/health, PostgreSQL-aware readiness at http://127.0.0.1:8080/ready, the catalog at http://127.0.0.1:8080/api/v1/markets and OpenAPI at http://127.0.0.1:8080/v3/api-docs. The database stays on the Compose network. Flyway applies migrations before the application starts serving requests.
+
+Run `docker compose down` to stop the stack and retain the database volume. After initial database creation, changing the environment variable alone does not rotate the persisted password.
+
+## Automatic market history
+
+The local Compose backend downloads FRED closes at startup and daily at 9:30 p.m. in New York. The market overview discovers the `fred` source and plots the most recent 252 stored sessions for each index. Downloads run in the Java background scheduler. The market catalog and dashboard can start while the first download is in flight. Reload the overview after the import completes. [S&P 500 series](https://fred.stlouisfed.org/series/SP500) · [Nasdaq 100 series](https://fred.stlouisfed.org/series/NASDAQ100)
+
+Set `MARKET_FRED_ENABLED=false` in `.env` for offline operation. Change `MARKET_FRED_CRON` to override the Spring six-field cron expression in New York time. FRED can publish with a delay and limits S&P 500 coverage to ten years. Redistributing the source data requires checking the series terms. Both charts show price-index closes in index points.
+
+FRED supplies a session date, represented in storage as midnight in New York, and the app records download time as the first confirmed availability. Historical release clocks must be established separately before these rows can be used for historical point-in-time evaluation.
+
+## Optional historical close import
+
+Use a UTF-8 CSV from a source you are authorized to use. Supply actual observation and availability timestamps in UTC. The importer accepts the exact header below and comma-delimited, unquoted fields. Use `^GSPC` or `^NDX` and one stable source identifier per feed. Supply a new revision identifier for each correction. The same revision can be imported again if its values match. A conflicting revision rolls back the batch.
+
+```text
+symbol,source,observed_at,available_at,revision,close
+```
+
+With the local stack running, replace `/absolute/path/to/closes.csv` with the path to your file. Ensure that the container user can read the mounted file.
+
+```sh
+docker compose build backend
+docker compose run --rm --no-deps -v "/absolute/path/to/closes.csv:/import/closes.csv:ro" backend --spring.main.web-application-type=none --market.import=/import/closes.csv
+docker compose up -d --wait
+docker compose restart frontend
+```
+
+Query stored history with `GET /api/v1/markets/%5EGSPC/history?source=YOUR_SOURCE` on port 8080. The optional `cutoff` is an ISO-8601 instant and defaults to the current time. `limit` defaults to 252 and accepts 1–5000 observations. The API selects the most recently available revision per observation at the cutoff and returns ascending observation times. For a manual import use a source other than `fred`, which is reserved for the online provider. The market overview discovers sources with stored closes for the selected index and plots the most recent 252 observations from the selected source. Reload the page after importing a file. An empty source catalog displays an explanation. The file adapter trusts the supplied source timestamps. Exchange-session validation and macro vintages are subsequent work.
+
+## Development checks
+
+Run the blocks from the repository root in separate shells. Dependency installation and first-time container/browser pulls require network access. Tests use local PostgreSQL and deterministic fixtures without live market providers.
+
+**Backend** requires JDK 21, Docker and unzip on Unix-like hosts. In Windows PowerShell use `.\mvnw.cmd` in place of `./mvnw`.
+
+```sh
+cd backend-java
+./mvnw -B -ntp verify
+```
+
+For tests without a Docker daemon, use `./mvnw -B -ntp -DskipITs verify`. This skips PostgreSQL integration coverage.
+
+**Frontend** requires Node 22.22.1 and npm 9.5 or newer. For interactive development use `npm run dev` after installation and keep the backend running at port 8080.
+
+```sh
+cd frontend-vue
+npm ci
+npm run api:generate
+git diff --exit-code -- src/api-schema.ts
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+On Linux CI, use `npx playwright install --with-deps chromium`. On hosts without Playwright browser support, the matching `mcr.microsoft.com/playwright:v1.57.0-noble` container runs the same tests.
+
+**Offline research tooling** requires uv 0.9.18 and Python 3.12.12. Install Python with `uv python install 3.12.12` if needed.
+
+```sh
+cd training-python
+uv sync --locked
+uv run --locked ruff format --check
+uv run --locked ruff check
+uv run --locked mypy
+uv run --locked pytest
+uv run --locked stock-training validate-bundle --help
+```
+
+The CLI validates offline deployment bundle metadata and digests. Training, evaluation and model export commands arrive with the phases that implement them. Python is outside the Java runtime image.
+
+**Local stack smoke** requires the running Compose stack and Node 22 for the test harness.
+
+```sh
+node scripts/compose-smoke.mjs
+```
+
+CI builds and tests on pull requests and scans dependencies and local deployment images. Hosted deployment is outside Phase 1.
+
+## Documentation
+
+- [Application usage menu](docs/APPLICATION_USAGE.md)
+- [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+- [Runtime and topology decision](docs/adr/0001-runtime-and-topology.md)
+- [Model boundary decision](docs/adr/0002-model-boundary.md)
+- [Point-in-time storage decision](docs/adr/0003-point-in-time-storage.md)
+- [Versioned contracts](contracts/README.md)

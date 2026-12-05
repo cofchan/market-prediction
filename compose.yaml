@@ -1,0 +1,49 @@
+services:
+  db:
+    build: ./docker/postgres
+    user: postgres
+    environment:
+      POSTGRES_DB: market
+      POSTGRES_USER: market
+      POSTGRES_PASSWORD: ${MARKET_DB_PASSWORD:?Set MARKET_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U market -d market"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  backend:
+    build: ./backend-java
+    environment:
+      MARKET_DB_URL: jdbc:postgresql://db:5432/market
+      MARKET_DB_USER: market
+      MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD:?Set MARKET_DB_PASSWORD in .env}
+      MARKET_BIND_ADDRESS: 0.0.0.0
+      MARKET_FRED_ENABLED: ${MARKET_FRED_ENABLED:-true}
+      MARKET_FRED_CRON: ${MARKET_FRED_CRON:-0 30 21 * * *}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 15s
+  frontend:
+    build: ./frontend-vue
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+volumes:
+  postgres-data:

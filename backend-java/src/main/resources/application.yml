@@ -44,3 +44,5 @@ market:
   fred:
     enabled: ${MARKET_FRED_ENABLED:false}
     cron: ${MARKET_FRED_CRON:0 30 21 * * *}
+  alfred:
+    api-key: ${FRED_API_KEY:}

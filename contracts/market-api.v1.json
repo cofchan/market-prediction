@@ -111,6 +111,26 @@
           }
         }
       }
+    },
+    "/api/v1/data/status": {
+      "get": {
+        "operationId": "listDataStatus",
+        "responses": {
+          "200": {
+            "description": "Online provider freshness and refresh state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderStatus"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -164,6 +184,59 @@
           },
           "close": {
             "type": "number"
+          }
+        }
+      },
+      "ProviderStatus": {
+        "type": "object",
+        "required": [
+          "provider",
+          "series",
+          "state"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "series": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "UNAVAILABLE",
+              "STALE",
+              "FRESH",
+              "ERROR"
+            ]
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSuccessAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "latestDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

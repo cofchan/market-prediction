@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MarketHistory from './MarketHistory.vue'
+import DataStatus from './DataStatus.vue'
 import { useCatalog } from './catalog'
 
 defineProps<{ title: string, message: string }>()
@@ -45,6 +46,7 @@ const horizons = [
       <span class="symbol">{{ selection.symbol }}</span>
     </div>
     <MarketHistory v-if="$route.path === '/'" :symbol="selection.symbol" :timezone="selection.exchangeTimezone" />
+    <DataStatus v-else-if="$route.path === '/status'" :symbol="selection.symbol" />
     <div v-else class="panel-body">
       <p class="unavailable">Awaiting data</p>
       <p>{{ message }}</p>

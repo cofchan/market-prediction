@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:stockpredictor:snapshot-dataset.v1",
+  "type": "object",
+  "required": ["format", "schemaVersion", "instrument", "marketSource", "features", "rows"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "snapshot-dataset-v1"},
+    "schemaVersion": {"const": "daily-v1"},
+    "instrument": {"enum": ["^GSPC", "^NDX"]},
+    "marketSource": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$"},
+    "features": {"type": "array", "minItems": 9, "maxItems": 9},
+    "rows": {"type": "array", "minItems": 1, "maxItems": 5000, "items": {"$ref": "#/$defs/row"}}
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "required": ["snapshotId", "session", "cutoff", "values", "inputs"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshotId": {"type": "string", "format": "uuid"},
+        "session": {"type": "string", "format": "date"},
+        "cutoff": {"type": "string", "format": "date-time"},
+        "values": {
+          "type": "array", "minItems": 9, "maxItems": 9,
+          "items": {"type": ["number", "null"]}
+        },
+        "inputs": {
+          "type": "object",
+          "required": ["marketSource", "session", "prices", "macro"],
+          "additionalProperties": false,
+          "properties": {
+            "marketSource": {"type": "string"},
+            "session": {"type": "string", "format": "date"},
+            "prices": {
+              "type": "array", "minItems": 21, "maxItems": 21,
+              "items": {
+                "type": "object",
+                "required": ["date", "observedAt", "availableAt", "revision", "close"],
+                "additionalProperties": false,
+                "properties": {
+                  "date": {"type": "string", "format": "date"},
+                  "observedAt": {"type": "string", "format": "date-time"},
+                  "availableAt": {"type": "string", "format": "date-time"},
+                  "revision": {"type": "string", "minLength": 1},
+                  "close": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000000000000}
+                }
+              }
+            },
+            "macro": {
+              "type": "object",
+              "propertyNames": {"enum": ["VIXCLS", "DGS10", "DGS2", "CPIAUCSL", "UNRATE"]},
+              "additionalProperties": {
+                "type": "object",
+                "required": ["date", "vintage", "availableAt", "value"],
+                "additionalProperties": false,
+                "properties": {
+                  "date": {"type": "string", "format": "date"},
+                  "vintage": {"type": "string", "format": "date"},
+                  "availableAt": {"type": "string", "format": "date-time"},
+                  "value": {"type": ["number", "null"]}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

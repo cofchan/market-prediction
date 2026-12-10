@@ -134,12 +134,24 @@ def main() -> int:
     )
     for name in ("contracts", "manifest", "artifact", "golden"):
         validate.add_argument(f"--{name}", type=Path, required=True)
+    snapshots = commands.add_parser(
+        "validate-snapshots", help="Validate a Java feature dataset"
+    )
+    snapshots.add_argument("dataset", type=Path)
+    snapshots.add_argument("--sha256", required=True)
+    snapshots.add_argument("--contracts", type=Path, required=True)
     options = parser.parse_args()
     try:
+        if options.command == "validate-snapshots":
+            from stock_training.datasets.snapshots import read_snapshots
+
+            dataset = read_snapshots(options.dataset, options.sha256, options.contracts)
+            print(f"{dataset.dataset_id} verified ({len(dataset.rows)} snapshots).")
+            return 0
         validate_bundle(
             options.contracts, options.manifest, options.artifact, options.golden
         )
     except (OSError, ValueError, OverflowError, ValidationError) as error:
-        parser.exit(1, f"Bundle validation failed: {error}\n")
+        parser.exit(1, f"Validation failed: {error}\n")
     print("Bundle structure and digests verified.")
     return 0

@@ -7,3 +7,10 @@ Model bundles carry the model manifest, native artifact and Python golden-vector
 Golden pairs record native outputs and the final probability. Start parity at absolute tolerance 1e-5 per probability, with zero relative tolerance. Offline validation covers bundle metadata and digests. Registry approval must additionally verify trusted provenance, operator/opset support, native interface, bounded execution and Java/Python parity before loading a model for serving. SHA-256 checks bytes against the manifest. Approval needs an independently trusted manifest.
 
 The contract tests generate synthetic payloads and placeholder bytes to exercise structure and tampering. No model performance or market observations come from these fixtures.
+
+
+`snapshot-dataset.v1.schema.json` defines the JSON export for the canonical Java
+`daily-v1` feature snapshots. The digest covers the full export, including the
+ordered feature schema, session cutoffs and input provenance. The Python
+`validate-snapshots` command additionally checks feature order, uniqueness and
+point-in-time input eligibility.

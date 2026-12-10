@@ -40,9 +40,33 @@ The local Java scheduler now downloads the public FRED SP500 and NASDAQ100 close
 
 On 5 December 2026, `./mvnw -B -ntp spotless:apply clean verify` passed five unit/MVC and four PostgreSQL integration tests. `actionlint .github/workflows/ci.yml`, Compose startup and `node scripts/compose-smoke.mjs` passed. The live startup imported 2,513 S&P 500 closes through 3 December and 6,773 Nasdaq 100 closes through 4 December. The history API returned 252 closes for each index, and Chromium rendered both charts from the live import. The daily cron is configured and the startup run was observed. A scheduled run at its normal wall-clock time has yet to be observed.
 
+## Phase 2 data and canonical features
+
+The Java refresh uses an exchange-session calendar, bounded provider requests and a PostgreSQL advisory lock. Startup can backfill history. Scheduled runs skip weekends and closures and refresh after the configured New York time. FRED graph values on non-session dates are excluded. The provider status endpoint and dashboard report freshness, failures, observation dates and the last successful refresh for each series.
+
+Migration V3 adds refresh status, snapshot input provenance, indexes and the ordered `daily-v1` schema. The optional ALFRED adapter preserves revisions for VIX, two Treasury yields, CPI and unemployment. A vintage is eligible only after its recorded day has elapsed. Java captures nine ordered features using one price source, 21 consecutive sessions, cutoff-aware input selection and age limits. Each immutable snapshot keeps the price revisions and macro vintages used.
+
+The Java CLI builds historical snapshots from supplied availability evidence and exports a content-addressed dataset. The Python CLI validates the export digest, schema, feature order, cutoff ordering and provenance. CI exercises a real Java-produced synthetic export in Python on pull requests. [Dataset usage](../README.md#export-and-validate-snapshots) · [Storage decision](adr/0003-point-in-time-storage.md)
+
+The existing Java 21 and Spring Boot 4.1.3 decisions remain in effect. The Phase 2 runtime build applies the Ubuntu glibc security update identified by the blocking image scan. [Ubuntu security notice](https://ubuntu.com/security/notices/USN-9730-1)
+
+### Phase 2 verification on 10 December 2026
+
+| Command or check | Observed outcome |
+| --- | --- |
+| `./mvnw -o -B -ntp spotless:apply clean verify` on Temurin 21.0.13.1 | Nine unit and MVC tests and six PostgreSQL 17.12 integration tests passed. Flyway applied V1–V3 on a clean database. Spotless and SpotBugs passed. |
+| `uv sync --locked`, Ruff format and lint, mypy, pytest and `stock-training validate-snapshots` on Python 3.12.12 | Six tests passed with `PHASE2_TEST_DATASET_DIR` set. Python verified a two-row Java integration export, including ordered features, a cutoff-dependent CPI revision and missing-value handling. The separate Compose import and export commands produced three synthetic snapshots and the Python CLI verified their logged digest. |
+| `npm run api:generate`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run test:e2e` | API types generated from the checked-in contract. Lint, types and build passed. Two Vitest tests and four Chromium tests passed. Chromium ran in the matching Playwright Docker image. |
+| `docker compose up --build --wait` and `node scripts/compose-smoke.mjs` in an isolated project | Health, readiness, the catalog, the status API, the SPA and the live OpenAPI contract passed. The Java 21 runtime ran as UID 10001 without Python. During a database outage, liveness returned 200 and readiness and the catalog returned 503. The smoke test passed again after recovery. |
+| Live FRED refresh with a temporary 20-second cron | Both series advanced their last successful refresh timestamps and returned 252 closes each. Each provider reported 9 December as the latest observation and correctly marked it stale after the 10 December close. The configured default cron remains 21:30 New York time. |
+| Trivy 0.69.3 dependency and Compose image scans at HIGH/CRITICAL | Dependency, frontend and PostgreSQL image scans passed. The initial backend image had three findings for Ubuntu glibc packages. After upgrading those packages to `2.39-0ubuntu8.13`, the rebuilt backend image scan reported zero HIGH/CRITICAL findings in the OS and application archive. |
+
+Hosted GitHub Actions has yet to run for these changes.
+
 ## Outstanding work
 
-- Phase 2 remains open. Next work covers exchange calendars, provider freshness and failure status, historical macro vintages, canonical feature snapshots, and a read-only Python dataset reader. Quartz durability and missed-run recovery remain future work.
+- Live ALFRED download requires a FRED API key. Offline verification covers archived release dates, changes between vintages and exclusion of values that were unavailable at a cutoff.
+- The public close graph records availability at first retrieval. Historical feature coverage needs a source with independently supported historical availability. The session calendar needs maintenance for future extraordinary closures. Quartz durability and missed-run recovery remain Phase 6 work.
 - Phases 3 and 4 cover chronological training, benchmark metrics, real native artifacts, ONNX Runtime Java and XGBoost4J adapters, Python-to-Java parity and trusted model promotion.
 - The local overview now uses FRED by default when it is the only available source. Forecasts and performance figures remain unavailable. The contract tests generate synthetic values and exercise file structure and checksums.
 - Verification used Linux x86-64 and WSL2. Windows PowerShell and ARM64 execution remain unverified. ESLint 9 emitted an upstream deprecation notice during installation.

@@ -1,6 +1,6 @@
 # US Market Research
 
-A local research application for the S&P 500 and Nasdaq 100. Phase 1 serves a PostgreSQL-backed index catalog and dashboard availability states. Forecasts, historical prices and model performance will appear only after the relevant data and validation phases.
+A local research application for the S&P 500 and Nasdaq 100. The dashboard serves stored daily closes and online provider status. Java captures point-in-time features for offline research. Forecasts and model performance await chronological evaluation and inference validation.
 
 Phase 1 passed local functional and security checks. Hosted CI verification remains pending. [Implementation status](docs/IMPLEMENTATION_STATUS.md)
 
@@ -24,9 +24,9 @@ Run `docker compose down` to stop the stack and retain the database volume. Afte
 
 ## Automatic market history
 
-The local Compose backend downloads FRED closes at startup and daily at 9:30 p.m. in New York. The market overview discovers the `fred` source and plots the most recent 252 stored sessions for each index. Downloads run in the Java background scheduler. The market catalog and dashboard can start while the first download is in flight. Reload the overview after the import completes. [S&P 500 series](https://fred.stlouisfed.org/series/SP500) · [Nasdaq 100 series](https://fred.stlouisfed.org/series/NASDAQ100)
+The local Compose backend downloads FRED closes at startup and at 9:30 p.m. New York time on each exchange session by default. The scheduler excludes incomplete sessions and skips regular holidays, known extraordinary closures and weekends. The market overview discovers the `fred` source and plots the most recent 252 stored sessions for each index. Downloads run in the Java background scheduler. The market catalog and dashboard can start while the first download is in flight. Reload the overview after the import completes. [S&P 500 series](https://fred.stlouisfed.org/series/SP500) · [Nasdaq 100 series](https://fred.stlouisfed.org/series/NASDAQ100)
 
-Set `MARKET_FRED_ENABLED=false` in `.env` for offline operation. Change `MARKET_FRED_CRON` to override the Spring six-field cron expression in New York time. FRED can publish with a delay and limits S&P 500 coverage to ten years. Redistributing the source data requires checking the series terms. Both charts show price-index closes in index points.
+Set `MARKET_FRED_ENABLED=false` and leave `FRED_API_KEY` blank in `.env` for offline operation. Change `MARKET_FRED_CRON` to override the Spring six-field cron expression in New York time. Choose a time after the regular 4 p.m. close. The [Data and models view](http://127.0.0.1:8081/status) and `GET /api/v1/data/status` show the latest observation date, last successful refresh and enabled, stale, unavailable or failure states. FRED can publish with a delay and limits S&P 500 coverage to ten years. Redistributing the source data requires checking the series terms. Both charts show price-index closes in index points.
 
 FRED supplies a session date, represented in storage as midnight in New York, and the app records download time as the first confirmed availability. Historical release clocks must be established separately before these rows can be used for historical point-in-time evaluation.
 
@@ -47,7 +47,28 @@ docker compose up -d --wait
 docker compose restart frontend
 ```
 
-Query stored history with `GET /api/v1/markets/%5EGSPC/history?source=YOUR_SOURCE` on port 8080. The optional `cutoff` is an ISO-8601 instant and defaults to the current time. `limit` defaults to 252 and accepts 1–5000 observations. The API selects the most recently available revision per observation at the cutoff and returns ascending observation times. For a manual import use a source other than `fred`, which is reserved for the online provider. The market overview discovers sources with stored closes for the selected index and plots the most recent 252 observations from the selected source. Reload the page after importing a file. An empty source catalog displays an explanation. The file adapter trusts the supplied source timestamps. Exchange-session validation and macro vintages are subsequent work.
+Query stored history with `GET /api/v1/markets/%5EGSPC/history?source=YOUR_SOURCE` on port 8080. The optional `cutoff` is an ISO-8601 instant and defaults to the current time. `limit` defaults to 252 and accepts 1–5000 observations. The API selects the most recently available revision per observation at the cutoff and returns ascending observation times. For a manual import use a source other than `fred`, which is reserved for the online provider. The market overview discovers sources with stored closes for the selected index and plots the most recent 252 observations from the selected source. Reload the page after importing a file. An empty source catalog displays an explanation. The file adapter trusts the supplied source timestamps. Feature generation checks the exchange calendar, uses one source, and requires a contiguous window of 21 completed sessions.
+
+## Macro vintages and canonical features
+
+Set the optional `FRED_API_KEY` in `.env` and recreate the backend to enable ALFRED. The same daily job refreshes VIX, 10-year and 2-year Treasury yields, CPI and unemployment vintages. Each ALFRED vintage becomes eligible at midnight in New York after the provider's vintage date has elapsed. This conservative date-based rule accounts for the API's lack of an intraday release timestamp. Observations whose availability cannot be established are skipped. [FRED API keys](https://fred.stlouisfed.org/docs/api/api_key.html) · [Real-time periods](https://fred.stlouisfed.org/docs/api/fred/realtime_period.html)
+
+The ordered `daily-v1` schema uses the one- and five-session price returns, the ratio of the last close to the trailing 20-session mean minus one, sample standard deviation of 20 simple daily returns annualised by √252, VIX, 10-year yield, the 10-year minus 2-year spread, CPI and unemployment. VIX and yield inputs expire after seven calendar days, and CPI and unemployment after 75. Both yield observations must share a date to calculate the spread. Missing macro values are exported as null. A missing session or a one-session price change above 50% in magnitude blocks snapshot creation. [Point-in-time storage decision](docs/adr/0003-point-in-time-storage.md)
+
+### Export and validate snapshots
+
+Use stored snapshots for online captures, or add `--feature.capture` to generate missing historical cutoffs at 23:59:59 New York time from an authorised source with historical availability timestamps. Replace the example source and dates with the ones you imported. The export selects the earliest captured cutoff per session for the requested instrument and source, up to 5,000 snapshots. The digest identifies the exact export bytes, including feature order and input revisions. A new export can have a different digest if you add earlier captures to its range.
+
+```sh
+docker compose run --name market-snapshot-export --no-deps backend --spring.main.web-application-type=none --feature.capture --feature.export=/tmp/daily-v1.json --feature.symbol='^GSPC' --feature.source=YOUR_SOURCE --feature.from=2024-01-01 --feature.through=2024-12-31
+mkdir -p artifacts
+docker cp market-snapshot-export:/tmp/daily-v1.json ./artifacts/daily-v1.json
+docker rm market-snapshot-export
+cd training-python
+uv run --locked stock-training validate-snapshots ../artifacts/daily-v1.json --contracts ../contracts --sha256 PASTE_LOGGED_SHA256
+```
+
+Keep the exported dataset and the logged digest together outside Git. Python reads the exported file without database credentials. If the export reports no captured sessions, check that the source has 21 consecutive completed sessions available by a requested cutoff. A fresh FRED download supplies chart history, but its first download timestamp only supports cutoffs at or after the recorded retrieval time. The deterministic offline integration test creates and exports two synthetic snapshots without contacting providers.
 
 ## Development checks
 
@@ -59,6 +80,8 @@ Run the blocks from the repository root in separate shells. Dependency installat
 cd backend-java
 ./mvnw -B -ntp verify
 ```
+
+To pass a synthetic export from Java into the Python parity test, set `PHASE2_TEST_DATASET_DIR` to the same empty absolute directory in both shells before running Java verification and Python pytest.
 
 For tests without a Docker daemon, use `./mvnw -B -ntp -DskipITs verify`. This skips PostgreSQL integration coverage.
 

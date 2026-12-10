@@ -5,11 +5,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.stockpredictor.feature.DatasetExport;
+import com.stockpredictor.feature.FeatureSnapshots;
+import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -19,6 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -36,13 +45,18 @@ class FoundationIT {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired MarketHistory history;
+  @Autowired MacroHistory macro;
+  @Autowired FeatureSnapshots snapshots;
+  @Autowired DatasetExport export;
+  @Autowired ProviderStatus providers;
+  @Autowired JsonMapper json;
 
   @Test
   void migratesAndServesTheFoundationEndpoints() throws Exception {
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-        .isEqualTo(2);
+        .isEqualTo(3);
     mvc.perform(get("/health"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("UP"));
@@ -144,5 +158,122 @@ class FoundationIT {
     assertThat(history.list("^NDX", "fred", second, 10).getFirst().close())
         .isEqualByComparingTo("100.6");
     jdbc.update("DELETE FROM market_observations WHERE instrument = '^NDX' AND source = 'fred'");
+  }
+
+  @Test
+  void keepsLastSuccessWhenAProviderFailsAndReportsMissingOrStaleData() throws Exception {
+    Instant now = Instant.now();
+    assertThat(providers.list(now)).hasSize(7);
+    LocalDate last = LocalDate.parse("2024-01-31");
+    providers.record("fred", "SP500", now.minusSeconds(600), last, null);
+    providers.record("fred", "SP500", now.minusSeconds(5), null, "TRANSPORT_ERROR");
+    var enabled =
+        new ProviderStatus(
+            org.springframework.jdbc.core.simple.JdbcClient.create(jdbc),
+            true,
+            new AlfredVintages("", json));
+    assertThat(enabled.list(now).getFirst().state()).isEqualTo(ProviderStatus.State.ERROR);
+    assertThat(enabled.list(now).getFirst().lastSuccessAt()).isNotNull();
+    providers.record("fred", "SP500", now, last, null);
+    assertThat(enabled.list(now).getFirst().state()).isEqualTo(ProviderStatus.State.STALE);
+    assertThat(enabled.list(now).get(1).state()).isEqualTo(ProviderStatus.State.UNAVAILABLE);
+    mvc.perform(get("/api/v1/data/status"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].state").value("DISABLED"))
+        .andExpect(jsonPath("$[0].latestDate").value("2024-01-31"));
+  }
+
+  @Test
+  void capturesPointInTimeFeaturesAndExportsRepeatableBytes(@TempDir Path directory)
+      throws Exception {
+    var fixture = json.readTree(Path.of("../fixtures/synthetic-daily-features.json").toFile());
+    String source = "synthetic-feature-test";
+    var closes = new ArrayList<MarketHistory.DailyClose>();
+    for (int index = 0; index < fixture.path("closes").size(); index++) {
+      LocalDate session = LocalDate.parse(fixture.path("sessions").get(index).asString());
+      Instant closed = ExchangeSessions.close(session);
+      closes.add(
+          new MarketHistory.DailyClose(
+              "^GSPC",
+              source,
+              closed,
+              closed.plusSeconds(1800),
+              "initial",
+              fixture.path("closes").get(index).decimalValue()));
+    }
+    var first = Instant.parse("2024-01-31T23:00:00Z");
+    var next = Instant.parse("2024-02-01T23:00:00Z");
+    assertThat(history.importBatch(closes.subList(1, closes.size()))).isEqualTo(22);
+    assertThat(snapshots.capture("^GSPC", source, first)).isFalse();
+    history.importBatch(closes.subList(0, 1));
+
+    var original =
+        AlfredVintages.parse(
+            json.readTree(
+                """
+        {"date":"2023-12-01","realtime_start":"2024-01-11","value":"310.32"}
+        """),
+            LocalDate.parse("2024-02-02"));
+    var revised =
+        AlfredVintages.parse(
+            json.readTree(
+                """
+        {"date":"2023-12-01","realtime_start":"2024-01-31","value":"311.32"}
+        """),
+            LocalDate.parse("2024-02-02"));
+    macro.record(MacroSeries.CPIAUCSL, List.of(original, revised), next);
+    macro.record(MacroSeries.CPIAUCSL, List.of(original, revised), next);
+    var conflict =
+        new MacroVintageProvider.Vintage(
+            original.observationDate(),
+            original.vintageDate(),
+            original.availableAt(),
+            BigDecimal.ONE);
+    assertThatThrownBy(() -> macro.record(MacroSeries.CPIAUCSL, List.of(conflict), next))
+        .isInstanceOf(DataIntegrityViolationException.class);
+
+    assertThat(snapshots.capture("^GSPC", source, first)).isTrue();
+    assertThat(snapshots.capture("^GSPC", source, next)).isTrue();
+    var last = closes.get(20);
+    history.importBatch(
+        List.of(
+            new MarketHistory.DailyClose(
+                last.symbol(),
+                last.source(),
+                last.observedAt(),
+                first.plusSeconds(1),
+                "late",
+                last.close().add(BigDecimal.ONE))));
+    assertThat(snapshots.capture("^GSPC", source, first)).isTrue();
+
+    var output = directory.resolve("dataset.json");
+    LocalDate from = LocalDate.parse("2024-01-31");
+    LocalDate through = LocalDate.parse("2024-02-01");
+    String digest = export.write("^GSPC", source, from, through, output);
+    var second = directory.resolve("repeat.json");
+    assertThat(export.write("^GSPC", source, from, through, second)).isEqualTo(digest);
+    assertThat(Files.readAllBytes(output)).isEqualTo(Files.readAllBytes(second));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM dataset_versions WHERE id = ?",
+                Integer.class,
+                "snapshot-" + digest))
+        .isEqualTo(1);
+    var rows = json.readTree(output.toFile()).path("rows");
+    assertThat(rows.size()).isEqualTo(2);
+    assertThat(rows.get(0).path("values").get(4).isNull()).isTrue();
+    assertThat(rows.get(0).path("values").get(7).asDouble())
+        .isCloseTo(310.32, org.assertj.core.data.Offset.offset(1e-4));
+    assertThat(rows.get(1).path("values").get(7).asDouble())
+        .isCloseTo(311.32, org.assertj.core.data.Offset.offset(1e-4));
+    assertThat(rows.get(0).path("inputs").path("prices").get(20).path("revision").asString())
+        .isEqualTo("initial");
+    assertThat(rows.get(0).path("cutoff").asString())
+        .isEqualTo(first.atOffset(ZoneOffset.UTC).toInstant().toString());
+    String crossLanguageDirectory = System.getenv("PHASE2_TEST_DATASET_DIR");
+    if (crossLanguageDirectory != null) {
+      Files.copy(output, Path.of(crossLanguageDirectory, "phase2-java.json"));
+      Files.writeString(Path.of(crossLanguageDirectory, "phase2-java.sha256"), digest);
+    }
   }
 }

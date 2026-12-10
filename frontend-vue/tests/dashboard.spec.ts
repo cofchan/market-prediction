@@ -51,3 +51,24 @@ test('plots stored closes and explains an empty source catalog after changing in
   await expect(page.getByRole('status')).toHaveText('No historical closes have been imported for this index.')
   await expect(page.locator('canvas')).toHaveCount(0)
 })
+
+test('shows stale provider data and recovers after a status request fails', async ({ page }) => {
+  await page.route('**/api/v1/markets', route => route.fulfill({
+    json: [{ symbol: '^GSPC', name: 'S&P 500', exchangeTimezone: 'America/New_York' }],
+  }))
+  await page.route('**/api/v1/data/status', route => route.fulfill({ status: 503 }), { times: 1 })
+  await page.goto('/status')
+  await expect(page.getByRole('alert')).toHaveText('Provider status is temporarily unavailable.')
+  await page.route('**/api/v1/data/status', route => route.fulfill({
+    json: [
+      { provider: 'fred', series: 'SP500', state: 'STALE', latestDate: '2024-02-01' },
+      { provider: 'alfred', series: 'VIXCLS', state: 'ERROR', lastSuccessAt: '2024-02-01T20:00:00Z' },
+      { provider: 'alfred', series: 'UNRATE', state: 'DISABLED' },
+    ],
+  }))
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByText('FRED · Stale')).toBeVisible()
+  await expect(page.getByText('ALFRED · Refresh failed')).toBeVisible()
+  await expect(page.getByText('ALFRED · Disabled')).toBeVisible()
+  await expect(page.getByText('Last successful refresh')).toBeVisible()
+})

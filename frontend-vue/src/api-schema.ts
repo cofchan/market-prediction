@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDataStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -70,6 +86,19 @@ export interface components {
             availableAt: string;
             revision: string;
             close: number;
+        };
+        ProviderStatus: {
+            provider: string;
+            series: string;
+            /** @enum {string} */
+            state: "DISABLED" | "UNAVAILABLE" | "STALE" | "FRESH" | "ERROR";
+            /** Format: date-time */
+            lastAttemptAt?: string | null;
+            /** Format: date-time */
+            lastSuccessAt?: string | null;
+            /** Format: date */
+            latestDate?: string | null;
+            errorCode?: string | null;
         };
     };
     responses: never;
@@ -144,6 +173,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DailyClose"][];
+                };
+            };
+        };
+    };
+    listDataStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Online provider freshness and refresh state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderStatus"][];
                 };
             };
         };

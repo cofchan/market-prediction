@@ -53,3 +53,29 @@ export async function listHistory(symbol: string, source: string, signal: AbortS
   }
   return data
 }
+
+export type ProviderStatus = operations['listDataStatus']['responses'][200]['content']['application/json'][number]
+
+function isProviderStatus(item: unknown): item is ProviderStatus {
+  return typeof item === 'object' && item !== null
+    && 'provider' in item && typeof item.provider === 'string'
+    && 'series' in item && typeof item.series === 'string'
+    && 'state' in item && typeof item.state === 'string'
+    && ['DISABLED', 'UNAVAILABLE', 'STALE', 'FRESH', 'ERROR'].includes(item.state)
+    && (!('latestDate' in item) || item.latestDate === null || typeof item.latestDate === 'string')
+    && (!('lastSuccessAt' in item) || item.lastSuccessAt === null
+      || (typeof item.lastSuccessAt === 'string' && Number.isFinite(Date.parse(item.lastSuccessAt))))
+}
+
+export async function listDataStatus(signal: AbortSignal): Promise<ProviderStatus[]> {
+  const response = await fetch('/api/v1/data/status', {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  })
+  if (!response.ok) throw new Error('Data status request failed')
+  const items: unknown = await response.json()
+  if (!Array.isArray(items) || !items.every(isProviderStatus)) {
+    throw new Error('Unexpected data status response')
+  }
+  return items
+}

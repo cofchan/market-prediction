@@ -22,6 +22,7 @@ services:
       MARKET_BIND_ADDRESS: 0.0.0.0
       MARKET_FRED_ENABLED: ${MARKET_FRED_ENABLED:-true}
       MARKET_FRED_CRON: ${MARKET_FRED_CRON:-0 30 21 * * *}
+      FRED_API_KEY: ${FRED_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

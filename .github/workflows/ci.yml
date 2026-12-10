@@ -1,4 +1,4 @@
-name: Phase 1 checks
+name: Research platform checks
 
 on:
   pull_request:
@@ -23,6 +23,15 @@ jobs:
           cache: maven
           cache-dependency-path: backend-java/pom.xml
       - run: ./mvnw -B -ntp verify
+        env:
+          PHASE2_TEST_DATASET_DIR: ${{ runner.temp }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.9.18'
+      - run: uv run --locked pytest tests/test_snapshots.py
+        working-directory: training-python
+        env:
+          PHASE2_TEST_DATASET_DIR: ${{ runner.temp }}
 
   python:
     runs-on: ubuntu-24.04

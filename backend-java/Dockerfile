@@ -8,9 +8,9 @@ USER build
 RUN --mount=type=cache,target=/home/build/.m2,uid=10001,gid=10001 ./mvnw -B -ntp -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre-noble
-# Apply the Ubuntu glibc security update while the runtime base image catches up.
+# Apply Ubuntu security updates while the runtime base image catches up.
 RUN apt-get update \
-    && apt-get install --only-upgrade --no-install-recommends -y libc-bin libc6 locales \
+    && apt-get install --only-upgrade --no-install-recommends -y libc-bin libc6 locales login passwd \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --no-create-home market
 WORKDIR /app

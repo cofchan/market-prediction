@@ -28,10 +28,16 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           version: '0.9.18'
-      - run: uv run --locked pytest tests/test_snapshots.py
+      - run: uv run --locked pytest tests/test_snapshots.py tests/test_logistic.py
         working-directory: training-python
         env:
           PHASE2_TEST_DATASET_DIR: ${{ runner.temp }}
+      - name: Train from Java-generated synthetic history
+        working-directory: training-python
+        run: uv run --locked stock-training train-logistic "$RUNNER_TEMP/phase3-java.json" --sha256 "$(cat "$RUNNER_TEMP/phase3-java.sha256")" --contracts ../contracts --output "$RUNNER_TEMP/candidate"
+
+      - name: Compare Java ONNX outputs with Python probabilities
+        run: java -Dloader.main=com.stockpredictor.model.LogisticParity -cp target/market-prediction-0.1.0.jar org.springframework.boot.loader.launch.PropertiesLauncher "${{ runner.temp }}/candidate"
 
   python:
     runs-on: ubuntu-24.04
@@ -40,6 +46,10 @@ jobs:
         working-directory: training-python
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - uses: astral-sh/setup-uv@v7
         with:
           version: '0.9.18'

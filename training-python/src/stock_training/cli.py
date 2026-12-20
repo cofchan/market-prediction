@@ -140,12 +140,23 @@ def main() -> int:
     snapshots.add_argument("dataset", type=Path)
     snapshots.add_argument("--sha256", required=True)
     snapshots.add_argument("--contracts", type=Path, required=True)
+    logistic = commands.add_parser(
+        "train-logistic", help="Evaluate and export a research candidate"
+    )
+    logistic.add_argument("dataset", type=Path)
+    logistic.add_argument("--contracts", required=True, type=Path)
+    logistic.add_argument("--sha256", required=True)
+    logistic.add_argument("--output", required=True, type=Path)
     options = parser.parse_args()
     try:
-        if options.command == "validate-snapshots":
+        if options.command in ("validate-snapshots", "train-logistic"):
             from stock_training.datasets.snapshots import read_snapshots
 
             dataset = read_snapshots(options.dataset, options.sha256, options.contracts)
+            if options.command == "train-logistic":
+                from stock_training.logistic import train
+
+                train(dataset, options.output, options.contracts)
             print(f"{dataset.dataset_id} verified ({len(dataset.rows)} snapshots).")
             return 0
         validate_bundle(

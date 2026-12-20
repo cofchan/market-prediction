@@ -13,3 +13,5 @@ __pycache__/
 playwright-report/
 test-results/
 artifacts/
+
+.local-tools/

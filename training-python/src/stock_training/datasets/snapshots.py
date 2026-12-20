@@ -33,6 +33,8 @@ class Snapshot:
     session: date
     cutoff: datetime
     values: tuple[float | None, ...]
+    close: float
+    previous_session: date
 
 
 @dataclass(frozen=True)
@@ -94,7 +96,17 @@ def read_snapshots(
                     raise ValueError("A required price feature is missing")
             else:
                 _check_finite(value)
-        snapshots.append(Snapshot(snapshot_id, session, cutoff, tuple(values)))
+        prices = row["inputs"]["prices"]
+        snapshots.append(
+            Snapshot(
+                snapshot_id,
+                session,
+                cutoff,
+                tuple(values),
+                float(prices[-1]["close"]),
+                date.fromisoformat(prices[-2]["date"]),
+            )
+        )
         ids.add(snapshot_id)
 
     return SnapshotDataset(

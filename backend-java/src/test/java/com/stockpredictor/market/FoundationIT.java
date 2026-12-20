@@ -184,6 +184,38 @@ class FoundationIT {
   }
 
   @Test
+  @org.springframework.transaction.annotation.Transactional
+  void exportsSyntheticHistoryForLogisticTraining(@TempDir Path directory) throws Exception {
+    var source = "synthetic-logistic";
+    var start = LocalDate.of(2016, 1, 1);
+    var day = start;
+    var closes = new ArrayList<MarketHistory.DailyClose>();
+    while (closes.size() < 185) {
+      if (ExchangeSessions.isSession(day)) {
+        var closed = ExchangeSessions.close(day);
+        var price =
+            BigDecimal.valueOf(100 + Math.sin(closes.size() / 5.0))
+                .setScale(6, java.math.RoundingMode.HALF_UP);
+        closes.add(
+            new MarketHistory.DailyClose(
+                "^GSPC", source, closed, closed.plusSeconds(60), "initial", price));
+      }
+      day = day.plusDays(1);
+    }
+    history.importBatch(closes);
+    for (var close : closes.subList(20, closes.size())) {
+      assertThat(snapshots.capture("^GSPC", source, close.availableAt())).isTrue();
+    }
+    var output = directory.resolve("phase3-java.json");
+    var digest = export.write("^GSPC", source, start, day, output);
+    var shared = System.getenv("PHASE2_TEST_DATASET_DIR");
+    if (shared != null) {
+      Files.copy(output, Path.of(shared, "phase3-java.json"));
+      Files.writeString(Path.of(shared, "phase3-java.sha256"), digest);
+    }
+  }
+
+  @Test
   void capturesPointInTimeFeaturesAndExportsRepeatableBytes(@TempDir Path directory)
       throws Exception {
     var fixture = json.readTree(Path.of("../fixtures/synthetic-daily-features.json").toFile());

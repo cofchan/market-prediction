@@ -70,3 +70,64 @@ Hosted GitHub Actions has yet to run for these changes.
 - Phases 3 and 4 cover chronological training, benchmark metrics, real native artifacts, ONNX Runtime Java and XGBoost4J adapters, Python-to-Java parity and trusted model promotion.
 - The local overview now uses FRED by default when it is the only available source. Forecasts and performance figures remain unavailable. The contract tests generate synthetic values and exercise file structure and checksums.
 - Verification used Linux x86-64 and WSL2. Windows PowerShell and ARM64 execution remain unverified. ESLint 9 emitted an upstream deprecation notice during installation.
+
+### Phase 3 started — historical benchmarks
+
+Added the S&P 500 historical mean return and positive-return frequency benchmark
+CLI and its input specification in README. The Java test checks strict label
+availability at the forecast cutoff. A Python reference test compares the Java
+CLI output against independent expanding-window calculations on 52 synthetic
+sessions spanning a holiday and the daylight-saving transition.
+
+On 19 December 2026, `mvn -o -B -ntp test -Dtest=HistoricalBaselineTest` passed
+one test. Ruff formatting and lint ran on the new Python test. Its reference
+check passed by direct invocation using system Python and javac. The project
+Python 3.12 interpreter link was broken. Spotless failed on the system JDK 25
+with a javac API incompatibility. The full CI suite was not verified.
+
+Phase 3 remains open. The benchmark input requires evidence of historical
+availability. Real out-of-sample evaluation, integration with immutable snapshot
+exports, logistic regression, ONNX parity, stored forecasts and API/dashboard
+delivery remain outstanding. Synthetic parity checks provide no market
+performance estimate.
+
+### Local toolchain repair
+
+On 19 December the workspace Python environment was rebuilt with uv 0.9.18,
+the existing lockfile and Python 3.12.12 in persistent, ignored local storage.
+For this Linux checkout, run the following from the repository root to select
+the installed tools in a new shell:
+
+```sh
+export JAVA_HOME="$PWD/.local-tools/jdk21"
+export PATH="$JAVA_HOME/bin:$PWD/.local-tools/unzip-package/usr/bin:$PWD/.local-tools:$PATH"
+export UV_PYTHON_INSTALL_DIR="$PWD/.local-tools/python"
+```
+
+The Maven Wrapper uses unzip to download the ZIP matching its pinned digest.
+The Python CI job now selects JDK 21 for the benchmark comparison. Ruff format,
+Ruff lint and strict mypy passed. All seven pytest tests passed with the Java
+integration export supplied through PHASE2_TEST_DATASET_DIR.
+
+On Temurin 21.0.13.1, `./mvnw -B -ntp spotless:apply clean verify` passed
+ten unit/MVC tests, six PostgreSQL integration tests, Spotless and SpotBugs.
+
+### Phase 3 logistic research export and Java parity
+
+On 19 December the offline PostgreSQL integration test ingested 185 deterministic
+synthetic S&P 500 closes and exported 165 canonical snapshots. The Python
+`train-logistic` CLI verified the dataset digest, created 21-session labels,
+ran two purged expanding-window folds and a final chronological holdout, then
+exported a scaled ONNX logistic classifier, contract-validated manifest,
+evaluation report and golden probabilities. The packaged Java parity CLI
+matched both class probabilities for eight Python reference rows within 1e-5
+absolute tolerance using ONNX Runtime 1.32.0. The workflow now runs the same
+Java export → Python training → Java parity steps on pull requests.
+
+`./mvnw -o -B -ntp spotless:apply clean verify` passed 10 unit/MVC and seven
+PostgreSQL integration tests, Spotless and SpotBugs. Ruff, strict mypy and all
+eight Python tests passed. See README for the training and parity commands.
+
+Evidence-backed historical price snapshots, live candidate approval, issuance
+and storage of forecasts, and forecast/backtest dashboard delivery remain open.
+Synthetic evaluation metrics verify the implementation only.

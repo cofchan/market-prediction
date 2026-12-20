@@ -102,7 +102,7 @@ npm run test:e2e
 
 On Linux CI, use `npx playwright install --with-deps chromium`. On hosts without Playwright browser support, the matching `mcr.microsoft.com/playwright:v1.57.0-noble` container runs the same tests.
 
-**Offline research tooling** requires uv 0.9.18 and Python 3.12.12. Install Python with `uv python install 3.12.12` if needed.
+**Offline research tooling** requires uv 0.9.18 and Python 3.12.12. Install Python with `uv python install 3.12.12` if needed. Keep the interpreter in persistent storage because the virtual environment links to it. The cross-language benchmark test also uses JDK 21 on PATH.
 
 ```sh
 cd training-python
@@ -133,3 +133,48 @@ CI builds and tests on pull requests and scans dependencies and local deployment
 - [Model boundary decision](docs/adr/0002-model-boundary.md)
 - [Point-in-time storage decision](docs/adr/0003-point-in-time-storage.md)
 - [Versioned contracts](contracts/README.md)
+
+### Evaluate the 21-session historical baselines
+
+From `backend-java`, build with `./mvnw compile` and run:
+
+```sh
+java -cp target/classes com.stockpredictor.backtest.HistoricalBaseline /path/to/gspc-first-publications.csv
+```
+
+Supply a CSV with header `session,close,available_at`, one first-published
+S&P 500 index close per exchange date from a single source. Dates use
+YYYY-MM-DD and availability uses an ISO instant. Preserve documented original
+availability when preparing the file. The benchmark uses a 21:30 New York
+cutoff, skips late starting closes and missing target closes, and scores
+expanding historical mean return and up-frequency once a prior label has
+matured. A flat return counts as non-positive. Output gives scored session
+count, Brier score and mean absolute error in fractional return units.
+The overlapping evaluation windows share observations.
+
+### Train the S&P 500 logistic research candidate
+
+From `training-python`, run the following on an immutable Java snapshot export.
+Supply its recorded digest and a new output directory whose parent exists.
+
+```sh
+uv run --locked stock-training train-logistic "$DATASET" --sha256 "$DIGEST" --contracts ../contracts --output "$CANDIDATE"
+```
+
+The trainer uses the four required price features and labels positive 21-session
+returns. It drops windows with missing intermediate snapshots, uses each
+endpoint snapshot's close, and conservatively treats the endpoint cutoff as
+label availability. Two expanding validation folds precede a final 20% test
+block. Each fit purges overlapping labels and fits its own scaler. The report
+includes training and test counts, cutoff dates and Brier scores for logistic
+regression and historical up-frequency. The evaluation uses overlapping labels.
+The ONNX graph includes scaling. Outputs are uncalibrated model probabilities.
+
+After building the backend, verify a trusted local candidate from the repository root:
+
+```sh
+java -Dloader.main=com.stockpredictor.model.LogisticParity -cp backend-java/target/market-prediction-0.1.0.jar org.springframework.boot.loader.launch.PropertiesLauncher "$CANDIDATE"
+```
+
+The check verifies the artifact digest, ordered features, class mapping and
+both class probabilities against Python at an absolute tolerance of 0.00001.
